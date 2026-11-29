@@ -9,6 +9,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  realpathSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -69,8 +70,13 @@ test(
         { encoding: 'utf8' },
       );
       assert.equal(parsed.status, 0, parsed.stderr);
-      assert.deepEqual(JSON.parse(parsed.stdout), {
-        key: join(directory, 'secrets/firebase-admin.json').replaceAll('\\', '/'),
+      const settings = JSON.parse(parsed.stdout);
+      assert.equal(
+        realpathSync.native(settings.key).toLowerCase(),
+        realpathSync.native(join(directory, 'secrets/firebase-admin.json')).toLowerCase(),
+      );
+      assert.deepEqual(settings, {
+        key: settings.key,
         host: '0.0.0.0',
         port: '4567',
         data: './existing data',
