@@ -1,6 +1,11 @@
+param([switch]$RequirePush)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $projectRoot
+if ($RequirePush) {
+    & node --input-type=module -e "import { checkAndroidPush } from './scripts/mobile-push-config.mjs'; checkAndroidPush(process.cwd(), true);"
+    if ($LASTEXITCODE -ne 0) { throw 'Firebase Android configuration is missing or invalid.' }
+}
 $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
 $toolsRoot = Join-Path $projectRoot 'release/android-build-tools'
 $javaMajor = 0

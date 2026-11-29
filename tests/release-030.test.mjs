@@ -69,8 +69,8 @@ test('meetings need only game, start and friends; no two-hour duration or descri
   }
 });
 
-test('reschedule is host-only, keeps chat, resets RSVP, clears old alarms and re-arms reminders', async () => {
-  const { app, request, host, guest } = await fixture();
+test('legacy host reschedule also waits for unanimous votes, keeps chat and re-arms reminders', async () => {
+  const { app, request, host, guest, login } = await fixture();
   try {
     const event = app.store.get("SELECT * FROM events WHERE host_id='demo-user'");
     app.store.run("UPDATE participants SET status='accepted' WHERE event_id=?", event.id);
@@ -99,7 +99,23 @@ test('reschedule is host-only, keeps chat, resets RSVP, clears old alarms and re
         .status,
       400,
     );
-    assert.equal((await request(`/api/events/${event.id}/reschedule`, host, body)).status, 200);
+    const proposed = await request(`/api/events/${event.id}/reschedule`, host, body);
+    assert.equal(proposed.status, 200);
+    assert.notEqual(
+      app.store.get('SELECT starts_at FROM events WHERE id=?', event.id).starts_at,
+      body.starts_at,
+    );
+    for (const username of ['nikita', 'anya', 'max'])
+      assert.equal(
+        (
+          await request(
+            `/api/time-proposals/${proposed.body.id}/vote`,
+            (await login(username)).body.token,
+            { status: 'accepted' },
+          )
+        ).status,
+        200,
+      );
     const updated = app.store.get('SELECT * FROM events WHERE id=?', event.id);
     assert.equal(updated.starts_at, body.starts_at);
     assert.equal(updated.version, event.version + 1);
@@ -114,7 +130,7 @@ test('reschedule is host-only, keeps chat, resets RSVP, clears old alarms and re
         event.id,
         'demo-nikita',
       ).status,
-      'pending',
+      'accepted',
     );
     assert.equal(
       app.store.get(
@@ -132,8 +148,8 @@ test('reschedule is host-only, keeps chat, resets RSVP, clears old alarms and re
       0,
     );
     assert.match(
-      (await request('/api/state', guest)).body.notifications[0].body,
-      /подтвердите участие заново/,
+      (await request('/api/state', guest)).body.notifications[0].title,
+      /Новое время согласовано/,
     );
     assert.equal((await request(`/api/events/${event.id}/reschedule`, host, body)).status, 409);
     assert.equal(
@@ -143,7 +159,7 @@ test('reschedule is host-only, keeps chat, resets RSVP, clears old alarms and re
           version: updated.version,
         })
       ).status,
-      200,
+      400,
     );
     assert.equal(
       app.store.get('SELECT version FROM events WHERE id=?', event.id).version,
@@ -152,6 +168,14 @@ test('reschedule is host-only, keeps chat, resets RSVP, clears old alarms and re
     app.store.run(
       'UPDATE events SET starts_at=? WHERE id=?',
       new Date(Date.now() + 120000).toISOString(),
+      event.id,
+    );
+    app.store.run(
+      "UPDATE participants SET status='pending' WHERE event_id=? AND user_id<>'demo-user'",
+      event.id,
+    );
+    app.store.run(
+      "UPDATE participants SET status='pending' WHERE event_id=? AND user_id<>'demo-user'",
       event.id,
     );
     app.remind();

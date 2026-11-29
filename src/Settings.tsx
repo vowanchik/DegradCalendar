@@ -12,11 +12,13 @@ import {
   Volume2,
 } from 'lucide-react';
 import { api, desktop, mobile, native, getSessionVersion, serverUrl, platform } from './api';
-import { disablePush, enablePush, syncPushSounds } from './integrations';
+import { syncPushSounds } from './integrations';
 import { preferenceScope, soundKinds } from './preferences';
 import { zones } from './time';
 import type { AppState, DevicePreferences, SoundKind } from './types';
 import { ProfileEditor } from './ProfileEditor';
+import { MobilePushSettings } from './MobilePushSettings';
+import { DesktopUpdates } from './DesktopUpdates';
 
 function Toggle({
   label,
@@ -66,7 +68,6 @@ export function Settings({
   const [busy, setBusy] = useState(false);
   const [alarmEnabled, setAlarmEnabled] = useState(data.preferences?.alarmEnabled ?? true);
   const [alarmMinutes, setAlarmMinutes] = useState(data.preferences?.alarmMinutes ?? 15);
-  const [pushEnabled, setPushEnabled] = useState(localStorage.getItem('partyup.push') === 'true');
   const [autoStart, setAutoStart] = useState(localStorage.getItem('partyup.autostart') === 'true');
   useEffect(() => {
     setAlarmEnabled(data.preferences?.alarmEnabled ?? true);
@@ -357,90 +358,62 @@ export function Settings({
             </p>
           )}
         </section>
-        <section className="panel settings-section">
-          <div className="settings-section-heading">
-            <CalendarDays />
-            <div>
-              <h2>Рабочий стол и уведомления</h2>
-              <p className="muted">Быстрый доступ к встречам и приглашениям.</p>
+        {!mobile && (
+          <section className="panel settings-section">
+            <div className="settings-section-heading">
+              <CalendarDays />
+              <div>
+                <h2>Рабочий стол и уведомления</h2>
+                <p className="muted">Быстрый доступ к встречам и приглашениям.</p>
+              </div>
             </div>
-          </div>
-          {desktop && (
-            <>
-              <div className="setting-row">
-                <div>
-                  <strong>Виджет календаря на рабочем столе</strong>
-                  <p className="muted">
-                    Даты со встречами выделены. Нажмите на дату, чтобы открыть встречу или
-                    приглашение.
-                  </p>
+            {desktop && (
+              <>
+                <div className="setting-row">
+                  <div>
+                    <strong>Виджет календаря на рабочем столе</strong>
+                    <p className="muted">
+                      Даты со встречами выделены. Нажмите на дату, чтобы открыть встречу или
+                      приглашение.
+                    </p>
+                  </div>
+                  <Toggle
+                    label="Виджет календаря на рабочем столе"
+                    value={preferences.widgetEnabled}
+                    onChange={() =>
+                      setPreferences({ ...preferences, widgetEnabled: !preferences.widgetEnabled })
+                    }
+                  />
                 </div>
-                <Toggle
-                  label="Виджет календаря на рабочем столе"
-                  value={preferences.widgetEnabled}
-                  onChange={() =>
-                    setPreferences({ ...preferences, widgetEnabled: !preferences.widgetEnabled })
-                  }
-                />
-              </div>
-              <div className="setting-row">
-                <span>Запускать при входе в Windows</span>
-                <Toggle
-                  label="Запускать при входе в Windows"
-                  value={autoStart}
-                  onChange={() => {
-                    void window
-                      .partyup!.setAutoStart(!autoStart)
-                      .then(() => {
-                        localStorage.setItem('partyup.autostart', String(!autoStart));
-                        setAutoStart(!autoStart);
-                      })
-                      .catch(report);
-                  }}
-                />
-              </div>
-              <p className="setting-footnote">
-                Счётчик непрочитанных уведомлений отображается на значке в трее. При закрытии окна
-                приложение продолжает работать.
-              </p>
-            </>
-          )}
-          {mobile && (
-            <>
-              <div className="setting-row">
-                <span>Мобильные push</span>
-                <Toggle
-                  label="Мобильные push"
-                  value={pushEnabled}
-                  disabled={busy || !data.pushConfigured}
-                  onChange={() => {
-                    setBusy(true);
-                    void (
-                      pushEnabled
-                        ? disablePush()
-                        : enablePush(() => void refresh(), onOpen, data.user.id)
-                    )
-                      .then(() => {
-                        localStorage.setItem('partyup.push', String(!pushEnabled));
-                        setPushEnabled(!pushEnabled);
-                        toast(pushEnabled ? 'Push отключены' : 'Push подключены');
-                      })
-                      .catch(report)
-                      .finally(() => setBusy(false));
-                  }}
-                />
-              </div>
-              {!data.pushConfigured && (
+                <div className="setting-row">
+                  <span>Запускать при входе в Windows</span>
+                  <Toggle
+                    label="Запускать при входе в Windows"
+                    value={autoStart}
+                    onChange={() => {
+                      void window
+                        .partyup!.setAutoStart(!autoStart)
+                        .then(() => {
+                          localStorage.setItem('partyup.autostart', String(!autoStart));
+                          setAutoStart(!autoStart);
+                        })
+                        .catch(report);
+                    }}
+                  />
+                </div>
                 <p className="setting-footnote">
-                  Для push нужно подключить Firebase на сервере и в мобильной сборке.
+                  Счётчик непрочитанных уведомлений отображается на значке в трее. При закрытии окна
+                  приложение продолжает работать.
                 </p>
-              )}
-            </>
-          )}
-          {!desktop && !mobile && (
-            <p className="native-note">Виджет и счётчик в трее доступны в приложении Windows.</p>
-          )}
-        </section>
+              </>
+            )}
+            {!desktop && !mobile && (
+              <p className="native-note">Виджет и счётчик в трее доступны в приложении Windows.</p>
+            )}
+          </section>
+        )}
+        <MobilePushSettings data={data} refresh={refresh} onOpen={onOpen} toast={toast} />
+        {desktop && <DesktopUpdates />}
         <section className="panel settings-section">
           <div className="settings-section-heading">
             <ShieldCheck />

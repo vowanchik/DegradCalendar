@@ -1,6 +1,6 @@
 # PartyUp privacy policy
 
-Last updated: November 27, 2026.
+Last updated: November 29, 2026.
 
 PartyUp helps groups of friends arrange gaming sessions. Its clients connect to a PartyUp server selected by the user. Each server is operated independently; the project maintainer does not automatically receive the accounts, events, or messages stored on another operator's server. This policy describes the software's data flows. The operator of your server is responsible for explaining its own hosting, access, retention, backups, and contact details.
 
@@ -24,6 +24,7 @@ Windows background notifications require the application to remain running, incl
 - Google Fonts: the current interface requests its font stylesheet and font files from Google's servers. This happens when the interface loads and can disclose your IP address and ordinary request headers to Google. There is currently no in-app switch to disable these requests. See the [Google Fonts FAQ](https://fonts.google.com/faq) and [Google privacy policy](https://policies.google.com/privacy).
 - Mobile push: if your build and server are configured for Firebase and you enable mobile push, a device registration token, platform information, and notification configuration are registered with your server. The server sends notification titles and bodies, event and notification identifiers, and device tokens through Firebase Cloud Messaging; Apple Push Notification service is also involved on iOS. Notification text can appear on the lock screen according to your device settings. See [Firebase privacy information](https://firebase.google.com/support/privacy) and [Apple's privacy policy](https://www.apple.com/legal/privacy/).
 - Downloads and support: visiting the GitHub repository, downloading releases, and filing issues use GitHub's services and are subject to [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+- Windows updates: portable builds check this repository's GitHub release metadata at startup and every six hours by default, download newer stable Windows releases and verify their SHA-256 digest before offering installation. GitHub receives ordinary network request information. Update requests do not include your PartyUp account, server address, session token or conversations. Automatic checks can be disabled in Settings; installation requires a restart action. The updater retains a previous EXE as a rollback file and caches the downloaded update in the local application data folder.
 
 PartyUp contains no application analytics or crash-reporting integration in the reviewed source. The external requests described above still occur when the associated features or resources are used.
 

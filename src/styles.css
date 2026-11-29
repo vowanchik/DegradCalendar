@@ -3861,3 +3861,42 @@ select {
   max-width: calc(100vw / var(--app-zoom, 1) - 24px);
   max-height: calc(100dvh / var(--app-zoom, 1) - 110px);
 }
+.push-checks {
+  display: grid;
+  gap: 12px;
+  margin: 18px 0;
+}
+.push-checks > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.push-checks strong {
+  text-align: right;
+}
+.push-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+.time-vote {
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.time-vote > p {
+  margin: 12px 0;
+}
+.time-votes {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.time-votes li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}

@@ -1,6 +1,6 @@
 {
   "name": "partyup",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "license": "MIT",
   "author": "Vladimir Rozhnov",
@@ -16,8 +16,11 @@
     "test:desktop": "electron tests/desktop-smoke.cjs",
     "test:ui": "node tests/ui-smoke.mjs",
     "desktop": "electron .",
-    "package:win": "pnpm build && electron-builder --win portable",
+    "package:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-windows.ps1",
+    "package:win:unsigned": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-windows.ps1 -Unsigned",
+    "package:server": "node scripts/package-server.mjs --with-push-deps",
     "mobile:android": "pnpm build && node scripts/native-setup.mjs android",
+    "mobile:android:push": "pnpm build && node scripts/native-setup.mjs android --require-push",
     "mobile:ios": "pnpm build && node scripts/native-setup.mjs ios",
     "native:setup": "node scripts/native-setup.mjs"
   },
@@ -60,6 +63,12 @@
       "output": "release"
     },
     "win": {
+      "signtoolOptions": {
+        "signingHashAlgorithms": [
+          "sha256"
+        ],
+        "rfc3161TimeStampServer": "http://timestamp.digicert.com"
+      },
       "target": "portable",
       "icon": "public/assets/logo.png",
       "artifactName": "PartyUp-${version}-Windows.${ext}"

@@ -1,10 +1,20 @@
 import { spawnSync } from 'node:child_process';
 import { cpSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-const targets = process.argv.slice(2);
+import { checkAndroidPush } from './mobile-push-config.mjs';
+const requirePush = process.argv.includes('--require-push');
+const targets = process.argv.slice(2).filter((arg) => arg !== '--require-push');
 const platforms = targets.length ? targets : ['android', 'ios'];
 for (const platform of platforms) {
   if (!['android', 'ios'].includes(platform)) throw new Error('Expected android or ios');
+  if (platform === 'android') {
+    if (!checkAndroidPush(process.cwd(), requirePush))
+      console.warn('Android will be built WITHOUT background push. See docs/MOBILE-PUSH.md.');
+  } else if (requirePush && !existsSync('ios/App/App/GoogleService-Info.plist')) {
+    throw new Error(
+      'For iOS push add ios/App/App/GoogleService-Info.plist. See docs/MOBILE-PUSH.md.',
+    );
+  }
   const result = spawnSync(
     process.execPath,
     ['node_modules/@capacitor/cli/bin/capacitor', 'sync', platform],
@@ -31,10 +41,3 @@ for (const platform of platforms) {
     console.log('iOS SPM messaging dependency prepared with a portable local path.');
   }
 }
-if (
-  !existsSync('android/app/google-services.json') ||
-  !existsSync('ios/App/App/GoogleService-Info.plist')
-)
-  console.log(
-    'Mobile Firebase configuration is absent. See README.md; the app works without mobile push.',
-  );

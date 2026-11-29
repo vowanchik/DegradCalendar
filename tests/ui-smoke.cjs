@@ -75,9 +75,38 @@ app
       await js("document.querySelector('.detail-facts').textContent.includes('–')"),
       false,
     );
-    await click('Изменить время');
+    await click('Предложить время');
     await input('.reschedule-form input[name=time]', '21:30');
-    await click('Сохранить время');
+    await click('Начать голосование');
+    await wait(
+      "!document.querySelector('.reschedule-form') && document.querySelector('.time-vote').textContent.includes('Голосование за перенос')",
+    );
+    assert.equal(
+      await js("document.querySelector('.detail-facts').textContent.includes('21:30')"),
+      false,
+    );
+    const proposalState = await (
+      await fetch(origin + '/api/state', { headers: { Authorization: `Bearer ${token}` } })
+    ).json();
+    const proposal = proposalState.events.find(
+      (event) => event.time_proposal?.status === 'pending',
+    ).time_proposal;
+    for (const vote of proposal.votes.filter((vote) => vote.status === 'pending')) {
+      const usernames = { 'demo-nikita': 'nikita', 'demo-anya': 'anya', 'demo-max': 'max' };
+      const session = await (
+        await fetch(origin + '/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: usernames[vote.user_id], password: 'partyup-demo' }),
+        })
+      ).json();
+      const response = await fetch(`${origin}/api/time-proposals/${proposal.id}/vote`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.token}` },
+        body: JSON.stringify({ status: 'accepted' }),
+      });
+      assert.equal(response.status, 200);
+    }
     await wait(
       "!document.querySelector('.reschedule-form') && document.querySelector('.detail-facts').textContent.includes('21:30')",
     );
@@ -144,6 +173,19 @@ app
     );
     await click('Настройки');
     await wait("Boolean(document.querySelector('.profile-form'))");
+    assert.ok(await js("Boolean(document.querySelector('.desktop-updates'))"));
+    assert.ok(
+      await js(
+        "document.querySelector('.mobile-push-settings').textContent.includes('Уведомления на телефоне')",
+      ),
+    );
+    assert.ok(
+      await js(
+        "document.querySelector('.mobile-push-settings').textContent.includes('Не настроена')",
+      ),
+    );
+    await js("document.querySelector('.mobile-push-settings').scrollIntoView({block:'center'})");
+    await snapshot('mobile-push-settings');
     await input('.profile-form input[autocomplete=name]', 'Саша QA');
     const avatarBytes = fs
       .readFileSync(path.resolve(__dirname, '../public/assets/logo.png'))

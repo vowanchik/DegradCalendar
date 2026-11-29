@@ -1,5 +1,6 @@
-param([string]$Version = '0.3.1')
+param([string]$Version = '0.3.1', [switch]$ValidateOnly)
 $ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Utility/Microsoft.PowerShell.Utility.psd1') -ErrorAction Stop
 $env:GIT_TERMINAL_PROMPT = '0'
 $env:GCM_INTERACTIVE = 'never'
 $projectRoot = Split-Path -Parent $PSScriptRoot
@@ -8,11 +9,6 @@ if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid release version' }
 $repoName = 'vowanchik/DegradCalendar'
 $tagName = 'v' + $Version
 $apiBase = 'https://api.github.com/repos/' + $repoName
-$commit = (git rev-parse HEAD).Trim()
-if ($LASTEXITCODE -ne 0) { throw 'Cannot read HEAD' }
-$tagCommit = (git rev-list -n 1 $tagName).Trim()
-if ($LASTEXITCODE -ne 0 -or $tagCommit -ne $commit) { throw 'Release tag must point to HEAD' }
-if (git status --porcelain) { throw 'Commit all changes before publishing' }
 $assetNames = @("PartyUp-$Version-Windows.exe", "PartyUp-$Version-Android.apk", "PartyUp-$Version-Server.zip", 'SHA256SUMS.txt')
 $checksumText = [IO.File]::ReadAllText((Join-Path $projectRoot 'release/SHA256SUMS.txt'))
 foreach ($assetName in $assetNames) {
@@ -23,6 +19,16 @@ foreach ($assetName in $assetNames) {
         if (-not $checksumText.Contains($digest + '  ' + $assetName)) { throw ('Checksum manifest mismatch: ' + $assetName) }
     }
 }
+& (Join-Path $PSScriptRoot 'verify-windows-metadata.ps1') -Paths @(Join-Path $projectRoot "release/PartyUp-$Version-Windows.exe") -Version $Version
+if ($ValidateOnly) {
+    Write-Output ('Validated release assets: ' + $tagName + ' (Windows publisher signature is optional)')
+    return
+}
+$commit = (git rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0) { throw 'Cannot read HEAD' }
+$tagCommit = (git rev-list -n 1 $tagName).Trim()
+if ($LASTEXITCODE -ne 0 -or $tagCommit -ne $commit) { throw 'Release tag must point to HEAD' }
+if (git status --porcelain) { throw 'Commit all changes before publishing' }
 # Use the existing Git credential manager; never write or print the credential.
 $credentialLines = "protocol=https`nhost=github.com`nusername=vowanchik`n`n" | git -c credential.interactive=never credential fill 2>$null
 if ($LASTEXITCODE -ne 0) { throw 'GitHub credentials unavailable' }

@@ -7,6 +7,15 @@ contextBridge.exposeInMainWorld('partyup', {
   disconnect: () => ipcRenderer.send('disconnect'),
   notify: (data) => ipcRenderer.send('notify', data),
   setAutoStart: (enabled) => ipcRenderer.invoke('autostart', enabled),
+  getUpdateState: () => ipcRenderer.invoke('updates:get'),
+  checkUpdates: () => ipcRenderer.invoke('updates:check'),
+  setAutoUpdate: (enabled) => ipcRenderer.invoke('updates:enable', enabled),
+  installUpdate: () => ipcRenderer.invoke('updates:install'),
+  onUpdateState: (callback) => {
+    const handler = (_event, state) => callback(state);
+    ipcRenderer.on('updates:state', handler);
+    return () => ipcRenderer.removeListener('updates:state', handler);
+  },
   configure: (data) => ipcRenderer.invoke('configure', data),
   setSound: (data) => ipcRenderer.invoke('sound:set', data),
   previewSound: (kind) => ipcRenderer.invoke('sound:preview', kind),

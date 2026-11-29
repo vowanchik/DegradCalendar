@@ -28,6 +28,32 @@ import java.nio.charset.StandardCharsets;
 
 @CapacitorPlugin(name = "PartyNative")
 public class PartyNativePlugin extends Plugin {
+    @PluginMethod public void getPushConfiguration(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("notificationsEnabled", androidx.core.app.NotificationManagerCompat.from(getContext()).areNotificationsEnabled());
+        String project = firebaseResource("project_id");
+        result.put("configured", !project.isEmpty() && !firebaseResource("google_app_id").isEmpty() && !firebaseResource("gcm_defaultSenderId").isEmpty() && !firebaseResource("google_api_key").isEmpty());
+        if (!project.isEmpty()) result.put("projectId", project);
+        call.resolve(result);
+    }
+    private String firebaseResource(String name) {
+        int id = getContext().getResources().getIdentifier(name, "string", getContext().getPackageName());
+        return id == 0 ? "" : getContext().getString(id);
+    }
+    @PluginMethod public void openNotificationSettings(PluginCall call) {
+        try {
+            Intent intent;
+            if (Build.VERSION.SDK_INT >= 26) {
+                intent = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                intent.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+            } else {
+                intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                intent.setData(Uri.parse("package:" + getContext().getPackageName()));
+            }
+            getActivity().startActivity(intent);
+            call.resolve();
+        } catch (Exception e) { call.reject("Не удалось открыть настройки уведомлений", e); }
+    }
     private SharedPreferences prefs() { return getContext().getSharedPreferences("partyup.private", 0); }
     private SecretKey key() throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore"); store.load(null);

@@ -20,6 +20,9 @@ export function createStore(directory) {
     CREATE TABLE IF NOT EXISTS reminders(event_id TEXT NOT NULL, user_id TEXT NOT NULL, version INTEGER NOT NULL, PRIMARY KEY(event_id,user_id,version));
     CREATE TABLE IF NOT EXISTS preferences(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, alarm_enabled INTEGER NOT NULL DEFAULT 1, alarm_minutes INTEGER NOT NULL DEFAULT 15);
     CREATE TABLE IF NOT EXISTS device_sounds(token TEXT PRIMARY KEY REFERENCES devices(token) ON DELETE CASCADE, sounds TEXT NOT NULL DEFAULT '{}');
+    CREATE TABLE IF NOT EXISTS time_proposals(id TEXT PRIMARY KEY,event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,proposer_id TEXT NOT NULL REFERENCES users(id),starts_at TEXT NOT NULL,timezone TEXT NOT NULL,event_version INTEGER NOT NULL,on_reject TEXT NOT NULL DEFAULT 'keep',status TEXT NOT NULL DEFAULT 'pending',created_at TEXT NOT NULL,resolved_at TEXT);
+    CREATE TABLE IF NOT EXISTS time_votes(proposal_id TEXT NOT NULL REFERENCES time_proposals(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id),status TEXT NOT NULL DEFAULT 'pending',PRIMARY KEY(proposal_id,user_id));
+    CREATE UNIQUE INDEX IF NOT EXISTS one_pending_time_proposal ON time_proposals(event_id) WHERE status='pending';
     CREATE INDEX IF NOT EXISTS participants_user ON participants(user_id);
     CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id,created_at);
     CREATE INDEX IF NOT EXISTS messages_event ON messages(event_id,created_at);
@@ -40,6 +43,13 @@ export function createStore(directory) {
       .some((c) => c.name === 'steam_app_id')
   )
     db.exec('ALTER TABLE events ADD COLUMN steam_app_id INTEGER');
+  if (
+    !db
+      .prepare('PRAGMA table_info(push_outbox)')
+      .all()
+      .some((c) => c.name === 'device_token')
+  )
+    db.exec('ALTER TABLE push_outbox ADD COLUMN device_token TEXT');
   const get = (sql, ...params) => db.prepare(sql).get(...params);
   const all = (sql, ...params) => db.prepare(sql).all(...params);
   const run = (sql, ...params) => db.prepare(sql).run(...params);

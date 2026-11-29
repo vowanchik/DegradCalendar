@@ -35,17 +35,19 @@ if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
       )
         dead.push(tokens[i]);
     });
-    if (
-      result.responses.some(
-        (r) =>
-          r.error &&
-          ![
-            'messaging/registration-token-not-registered',
-            'messaging/invalid-registration-token',
-          ].includes(r.error.code),
-      )
-    )
-      throw new Error('FCM delivery failed');
+    const failed = result.responses.find(
+      (r) =>
+        r.error &&
+        ![
+          'messaging/registration-token-not-registered',
+          'messaging/invalid-registration-token',
+        ].includes(r.error.code),
+    );
+    if (failed) {
+      const error = new Error('FCM delivery failed');
+      error.code = failed.error.code;
+      throw error;
+    }
     return dead;
   };
 }

@@ -4,6 +4,12 @@ export const mobile = Capacitor.isNativePlatform();
 export const desktop = Boolean(window.partyup);
 export const platform = mobile ? Capacitor.getPlatform() : desktop ? 'windows' : 'preview';
 export const native = registerPlugin<{
+  getPushConfiguration(): Promise<{
+    configured: boolean;
+    projectId?: string;
+    notificationsEnabled?: boolean;
+  }>;
+  openNotificationSettings(): Promise<void>;
   getToken(): Promise<{ value?: string }>;
   setToken(options: { value: string }): Promise<void>;
   clearToken(): Promise<void>;

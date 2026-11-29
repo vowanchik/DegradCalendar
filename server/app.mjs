@@ -3,6 +3,7 @@ import { randomBytes, randomUUID, createHash, scrypt, timingSafeEqual } from 'no
 import { promisify } from 'node:util';
 import { createStore } from './store.mjs';
 import { createSteamSearch } from './steam.mjs';
+import { createTimeProposals } from './time-proposals.mjs';
 const derive = promisify(scrypt);
 const iso = () => new Date().toISOString();
 const hash = (token) => createHash('sha256').update(token).digest('hex');
@@ -119,6 +120,20 @@ export function createApplication({
   }
   const members = (id) =>
     all('SELECT user_id FROM participants WHERE event_id=?', id).map((p) => p.user_id);
+  const timeProposals = createTimeProposals({
+    get,
+    all,
+    run,
+    transaction,
+    requireEvent,
+    members,
+    notify,
+    invalidate,
+    fail,
+    startTime,
+    timezone,
+    text,
+  });
   function state(userId) {
     const user = get('SELECT * FROM users WHERE id=?', userId);
     const friends = all(
@@ -140,6 +155,7 @@ export function createApplication({
         'SELECT u.id,u.name,u.color,u.avatar,p.status FROM participants p JOIN users u ON u.id=p.user_id WHERE p.event_id=?',
         event.id,
       );
+    timeProposals.decorate(events);
     return {
       user: publicUser(user),
       friends,
@@ -283,9 +299,12 @@ export function createApplication({
             continue;
           }
         }
-        const tokens = all('SELECT token FROM devices WHERE user_id=?', row.user_id).map(
-          (d) => d.token,
-        );
+        const tokens = all(
+          'SELECT token FROM devices WHERE user_id=? AND (? IS NULL OR token=?)',
+          row.user_id,
+          row.device_token,
+          row.device_token,
+        ).map((d) => d.token);
         if (!tokens.length) {
           run('DELETE FROM push_outbox WHERE id=?', row.id);
           continue;
@@ -471,6 +490,8 @@ export function createApplication({
         get('SELECT * FROM sessions WHERE hash=? AND expires_at>?', hash(token), Date.now());
       if (!session) fail(401, 'Войдите в аккаунт');
       const uid = session.user_id;
+      const timeResult = timeProposals.handle(req.method, path, body, uid);
+      if (timeResult) return send(timeResult.status, timeResult.body);
       if (req.method === 'GET' && path === '/api/live') {
         res.writeHead(200, {
           'Content-Type': 'text/event-stream',
@@ -689,42 +710,8 @@ export function createApplication({
         const action = match[2];
         const userIds = members(event.id);
         if (req.method === 'POST' && action === 'reschedule') {
-          if (event.host_id !== uid) fail(403, 'Только организатор может перенести встречу');
-          if (event.cancelled) fail(409, 'Встреча отменена');
-          if (!Number.isInteger(body.version) || body.version !== event.version)
-            fail(409, 'Встреча уже изменена. Обновите данные и повторите.');
-          const start = startTime(body.starts_at);
-          const tz = timezone(text(body.timezone, 'Часовой пояс', 1, 80));
-          if (start !== event.starts_at || tz !== event.timezone)
-            transaction(() => {
-              run(
-                'UPDATE events SET starts_at=?,ends_at=?,timezone=?,version=version+1 WHERE id=?',
-                start,
-                start,
-                tz,
-                event.id,
-              );
-              run(
-                "UPDATE participants SET status='pending' WHERE event_id=? AND user_id<>?",
-                event.id,
-                uid,
-              );
-              run(
-                "DELETE FROM push_outbox WHERE notification_id IN (SELECT id FROM notifications WHERE event_id=? AND kind IN ('reminder','invite'))",
-                event.id,
-              );
-              run("DELETE FROM notifications WHERE event_id=? AND kind='reminder'", event.id);
-              for (const id of userIds.filter((id) => id !== uid))
-                notify(
-                  id,
-                  'Время встречи изменилось',
-                  `${event.game} · ${new Intl.DateTimeFormat('ru', { timeZone: tz, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(start))} (${tz}) · подтвердите участие заново`,
-                  event.id,
-                  'invite',
-                );
-            });
-          invalidate(userIds);
-          return send(200, { ok: true });
+          const result = timeProposals.propose(event.id, uid, body, true);
+          return send(result.status, result.body);
         }
         if (req.method === 'GET' && action === 'messages')
           return send(
@@ -863,6 +850,34 @@ export function createApplication({
           );
         });
         return send(200, { ok: true });
+      }
+      if (req.method === 'POST' && path === '/api/devices/test') {
+        if (!push) fail(503, 'Отправка push на сервере не настроена. Обратитесь к администратору.');
+        const deviceToken = text(body.token, 'Токен устройства', 10, 4096);
+        if (!get('SELECT 1 FROM devices WHERE token=? AND user_id=?', deviceToken, uid))
+          fail(404, 'Телефон не зарегистрирован. Выключите и снова включите push.');
+        rate(`push-test:${uid}`, 3);
+        const id = randomUUID();
+        const delaySeconds = 15;
+        transaction(() => {
+          run(
+            'INSERT INTO notifications(id,user_id,title,body,kind,created_at) VALUES(?,?,?,?,?,?)',
+            id,
+            uid,
+            'Проверка уведомлений PartyUp',
+            'Если вы видите это уведомление на заблокированном экране, фоновая доставка работает.',
+            'test',
+            iso(),
+          );
+          run(
+            'INSERT INTO push_outbox(id,notification_id,next_attempt,device_token) VALUES(?,?,?,?)',
+            randomUUID(),
+            id,
+            Date.now() + delaySeconds * 1000,
+            deviceToken,
+          );
+        });
+        return send(202, { ok: true, delaySeconds });
       }
       if (req.method === 'POST' && path === '/api/devices/remove') {
         run(

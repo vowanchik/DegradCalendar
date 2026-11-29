@@ -8,6 +8,7 @@ const {
   safeStorage,
   nativeImage,
   screen,
+  dialog,
 } = require('electron');
 const { readFileSync, writeFileSync, unlinkSync, existsSync, mkdirSync } = require('node:fs');
 const { createHash, randomUUID } = require('node:crypto');
@@ -15,6 +16,8 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { serverOrigin } = require('./server-origin.cjs');
 const { badgeBitmap } = require('./tray-badge.cjs');
+const { createPortableUpdater } = require('./updater.cjs');
+let updater;
 let window, widget, audioWindow, tray, baseIcon, timer, configuration, latest;
 let quitting = false,
   connection = null,
@@ -77,6 +80,19 @@ else {
       }
     });
     void loadApp(window);
+    updater = createPortableUpdater({
+      version: app.getVersion(),
+      directory: path.join(app.getPath('userData'), 'updates'),
+      executable: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath,
+      supported:
+        app.isPackaged &&
+        process.platform === 'win32' &&
+        Boolean(process.env.PORTABLE_EXECUTABLE_FILE),
+      enabled: saved.updatesEnabled !== false,
+      onChange: (state) => {
+        if (window && !window.isDestroyed()) window.webContents.send('updates:state', state);
+      },
+    });
     window.on('close', (event) => {
       if (!quitting) {
         event.preventDefault();
@@ -91,6 +107,35 @@ else {
     tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: 'Открыть PartyUp', click: show },
+        {
+          label: 'Проверить обновления',
+          click: async () => {
+            const state = await updater.check();
+            const ready = state.status === 'ready';
+            const result = await dialog.showMessageBox(window, {
+              type: 'info',
+              title: 'Обновления PartyUp',
+              message: ready
+                ? `Версия ${state.availableVersion} готова к установке.`
+                : state.error ||
+                  (state.supported
+                    ? 'Установлена последняя версия.'
+                    : 'Обновления доступны в portable-сборке Windows.'),
+              buttons: ready ? ['Перезапустить и обновить', 'Позже'] : ['OK'],
+              defaultId: ready ? 1 : 0,
+              cancelId: ready ? 1 : 0,
+            });
+            if (ready && result.response === 0) {
+              try {
+                await updater.apply();
+                quitting = true;
+                app.quit();
+              } catch (e) {
+                await dialog.showMessageBox(window, { type: 'error', message: e.message });
+              }
+            }
+          },
+        },
         { type: 'separator' },
         {
           label: 'Завершить работу',
@@ -394,6 +439,23 @@ ipcMain.handle('autostart', (event, enabled) => {
     args: [],
   });
 });
+ipcMain.handle('updates:get', (event) => (trusted(event) ? updater?.state() : null));
+ipcMain.handle('updates:check', (event) => {
+  if (!trusted(event)) throw new Error('Invalid request');
+  return updater.check();
+});
+ipcMain.handle('updates:enable', (event, enabled) => {
+  if (!trusted(event) || typeof enabled !== 'boolean') throw new Error('Invalid request');
+  saved.updatesEnabled = enabled;
+  persist();
+  return updater.setEnabled(enabled);
+});
+ipcMain.handle('updates:install', async (event) => {
+  if (!trusted(event)) throw new Error('Invalid request');
+  await updater.apply();
+  quitting = true;
+  app.quit();
+});
 ipcMain.handle('configure', (event, data) => {
   if (
     !trusted(event) ||
@@ -505,6 +567,7 @@ ipcMain.on('notify', (event, data) => {
 });
 app.on('before-quit', () => {
   quitting = true;
+  updater?.stop();
   clearInterval(timer);
 });
 app.on('window-all-closed', () => {

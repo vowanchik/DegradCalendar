@@ -7,6 +7,16 @@ export type Person = {
   avatar?: string;
 };
 export type Participant = Person & { status: 'accepted' | 'pending' | 'declined' };
+export type TimeProposal = {
+  id: string;
+  proposer_id: string;
+  proposer_name: string;
+  starts_at: string;
+  timezone: string;
+  on_reject: 'keep' | 'cancel';
+  status: 'pending' | 'accepted' | 'rejected' | 'withdrawn' | 'expired' | 'superseded';
+  votes: { user_id: string; name: string; status: 'accepted' | 'pending' | 'declined' }[];
+};
 export type GameEvent = {
   id: string;
   host_id: string;
@@ -24,6 +34,7 @@ export type GameEvent = {
   created_at: string;
   my_status: Participant['status'];
   participants: Participant[];
+  time_proposal?: TimeProposal | null;
 };
 export type Notice = {
   id: string;
@@ -71,6 +82,11 @@ export type Message = {
   created_at: string;
 };
 export type NativeAPI = {
+  getUpdateState(): Promise<UpdateState>;
+  checkUpdates(): Promise<UpdateState>;
+  setAutoUpdate(enabled: boolean): Promise<UpdateState>;
+  installUpdate(): Promise<void>;
+  onUpdateState(callback: (state: UpdateState) => void): () => void;
   getToken(): Promise<string | null>;
   setToken(token: string): Promise<void>;
   clearToken(): Promise<void>;
@@ -85,6 +101,15 @@ export type NativeAPI = {
   ): Promise<SoundChoice | null>;
   previewSound(kind: SoundKind): Promise<void>;
   onPreferences(callback: (value: DevicePreferences) => void): () => void;
+};
+export type UpdateState = {
+  version: string;
+  supported: boolean;
+  enabled: boolean;
+  status: 'idle' | 'checking' | 'current' | 'downloading' | 'ready' | 'error';
+  progress: number;
+  availableVersion?: string;
+  error?: string;
 };
 declare global {
   interface Window {

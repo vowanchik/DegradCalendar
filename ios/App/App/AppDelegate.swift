@@ -44,10 +44,23 @@ public class PartyNativePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "getToken", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setToken", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clearToken", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getPushConfiguration", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openNotificationSettings", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setSound", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "previewSound", returnType: CAPPluginReturnPromise)
     ]
     private var preview: AVAudioPlayer?
+    @objc func getPushConfiguration(_ call: CAPPluginCall) {
+        guard let app = FirebaseApp.app() else { call.resolve(["configured": false]); return }
+        call.resolve(["configured": true, "projectId": app.options.projectID ?? ""])
+    }
+    @objc func openNotificationSettings(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) { opened in
+                if opened { call.resolve() } else { call.reject("Не удалось открыть настройки уведомлений") }
+            }
+        }
+    }
     private var keychainQuery: [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.partyup.session", kSecAttrAccount as String: "session"] }
     @objc func getToken(_ call: CAPPluginCall) {
         var query = keychainQuery; query[kSecReturnData as String] = true; query[kSecMatchLimit as String] = kSecMatchLimitOne

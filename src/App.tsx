@@ -47,6 +47,7 @@ import { NotificationPopover } from './NotificationPopover';
 import { loadPreferences, savePreferences, preferenceScope } from './preferences';
 import type { DevicePreferences } from './types';
 import { SteamPicker, steamImage } from './SteamPicker';
+import { TimeProposal } from './TimeProposal';
 
 type View = 'calendar' | 'invitations' | 'friends' | 'settings';
 const errorText = (e: unknown) =>
@@ -1287,8 +1288,6 @@ function EventDetail({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [confirm, setConfirm] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [editVersion, setEditVersion] = useState(event.version);
   const bottom = useRef<HTMLDivElement>(null);
   const chatInput = useRef<HTMLTextAreaElement>(null);
   const count = useRef(0);
@@ -1347,26 +1346,6 @@ function EventDetail({
       setBusy(false);
     }
   }
-  async function reschedule(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      const form = new FormData(e.currentTarget);
-      await api(`/api/events/${event.id}/reschedule`, {
-        starts_at: zonedUtc(String(form.get('date')), String(form.get('time')), zone),
-        timezone: zone,
-        version: editVersion,
-      });
-      await refresh();
-      setEditing(false);
-      toast('Время обновлено. Участникам отправлен запрос подтверждения.');
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
   const ended = Date.parse(event.starts_at) <= Date.now();
   return (
     <Dialog title={event.title} onClose={onClose} wide>
@@ -1385,63 +1364,14 @@ function EventDetail({
               </span>
             </p>
           </div>
-          {event.host_id === me &&
-            !event.cancelled &&
-            (editing ? (
-              <form className="reschedule-form" onSubmit={reschedule}>
-                <div className="form-row">
-                  <label>
-                    Дата
-                    <input
-                      type="date"
-                      name="date"
-                      required
-                      min={dateKey(new Date(), zone)}
-                      defaultValue={dateKey(event.starts_at, zone)}
-                    />
-                  </label>
-                  <label>
-                    Начало
-                    <input
-                      type="time"
-                      name="time"
-                      required
-                      defaultValue={new Intl.DateTimeFormat('en-GB', {
-                        timeZone: zone,
-                        hour: '2-digit',
-                        minute: '2-digit',
-                        hourCycle: 'h23',
-                      }).format(new Date(event.starts_at))}
-                    />
-                  </label>
-                </div>
-                <p className="field-hint">
-                  {zone}. Участникам нужно будет подтвердить новое время.
-                </p>
-                <button className="button primary" disabled={busy || offline}>
-                  Сохранить время
-                </button>
-                <button
-                  type="button"
-                  className="text-button"
-                  disabled={busy}
-                  onClick={() => setEditing(false)}
-                >
-                  Отмена
-                </button>
-              </form>
-            ) : (
-              <button
-                className="button secondary full"
-                disabled={offline}
-                onClick={() => {
-                  setEditVersion(event.version);
-                  setEditing(true);
-                }}
-              >
-                Изменить время
-              </button>
-            ))}
+          <TimeProposal
+            event={event}
+            me={me}
+            zone={zone}
+            offline={offline}
+            refresh={refresh}
+            toast={toast}
+          />
           <h3 className="small-heading">
             Команда <span>{event.participants.length}</span>
           </h3>
