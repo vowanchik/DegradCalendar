@@ -22,6 +22,12 @@ test(
       mkdirSync(join(directory, path), { recursive: true });
     const script = join(directory, 'scripts/configure-push.ps1');
     copyFileSync(resolve(import.meta.dirname, '../scripts/configure-push.ps1'), script);
+    // Get-Command returns several paths when Node is installed more than once (Windows CI).
+    const wrapper = join(directory, 'scripts/run-fixture.ps1');
+    writeFileSync(
+      wrapper,
+      `function Get-Command { param($Name, $CommandType, $ErrorAction) @([pscustomobject]@{ Source = $env:PARTYUP_FIXTURE_NODE }, [pscustomobject]@{ Source = 'C:\\unused-node-install\\node.exe' }) }\n& $env:PARTYUP_FIXTURE_CONFIGURE\n`,
+    );
     writeFileSync(join(directory, 'node_modules/firebase-admin/package.json'), '{}');
     writeFileSync(join(directory, 'secrets/firebase-admin.json'), 'not-a-real-key');
     const checker = join(directory, 'scripts/check-firebase.mjs');
@@ -31,9 +37,14 @@ test(
     writeFileSync(envPath, original);
     writeFileSync(join(directory, 'data/sentinel.txt'), 'Existing user data');
     const run = () =>
-      spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script], {
+      spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', wrapper], {
         cwd: directory,
         encoding: 'utf8',
+        env: {
+          ...process.env,
+          PARTYUP_FIXTURE_NODE: process.execPath,
+          PARTYUP_FIXTURE_CONFIGURE: script,
+        },
       });
     try {
       writeFileSync(checker, 'process.exitCode = 1;');

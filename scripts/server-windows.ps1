@@ -43,7 +43,7 @@ try {
     if (-not (Test-Path -LiteralPath $envPath -PathType Leaf)) {
         throw 'Create .env from .env.http.example or .env.example before starting the server.'
     }
-    $nodePath = (Get-Command node.exe -CommandType Application -ErrorAction Stop).Source
+    $nodePath = (Get-Command node.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
     $nodeVersion = & $nodePath --version
     if ($LASTEXITCODE -ne 0 -or $nodeVersion -notmatch '^v(\d+)\.' -or [int]$Matches[1] -lt 24) {
         throw 'PartyUp requires Node.js 24 or newer.'
